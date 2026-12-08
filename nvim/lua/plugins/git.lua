@@ -67,4 +67,22 @@ return {
       },
     },
   },
+  {
+    "pwntester/octo.nvim",
+    cmd = "Octo",
+    dependencies = {
+      "nvim-lua/plenary.nvim",
+      "nvim-telescope/telescope.nvim",
+      "nvim-tree/nvim-web-devicons",
+    },
+    keys = {
+      { "<leader>grl", "<cmd>Octo pr list<CR>", desc = "[G]it [R]eview: [L]ist PRs" },
+      { "<leader>grs", "<cmd>Octo review start<CR>", desc = "[G]it [R]eview: [S]tart" },
+      { "<leader>grr", "<cmd>Octo review resume<CR>", desc = "[G]it [R]eview: [R]esume" },
+      { "<leader>grS", "<cmd>Octo review submit<CR>", desc = "[G]it [R]eview: [S]ubmit" },
+    },
+    opts = {
+      picker = "telescope",
+    },
+  },
 }
