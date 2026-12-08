@@ -11,8 +11,8 @@ local home_dir = assert(repo_root:match("^(.*)/[^/]+$"), "repo_root has no paren
 
 local function action_stub()
   return setmetatable({}, {
-    __index = function()
-      return function() return {} end
+    __index = function(_, name)
+      return function(args) return { name = name, args = args } end
     end,
   })
 end
@@ -143,3 +143,62 @@ assert(text_color(title_cells({ Percentage = 42 }), "42%%") == "#7aa2f7", "progr
 assert(text_color(title_cells({ Error = 50 }), "^ x$") == "#f7768e", "progress error must use the error color")
 assert(text_color(title_cells("Indeterminate"), "^ x$") == "#e0af68", "indeterminate progress must use the warn color")
 assert(count_marks(title_cells("None")) == 0, "no progress must show no mark")
+
+local function find_key(key, mods)
+  for _, binding in ipairs(config.keys) do
+    if binding.key == key and binding.mods == mods then
+      return binding
+    end
+  end
+  error("no key binding for " .. mods .. "+" .. key)
+end
+
+local open_select = find_key("F", "LEADER|SHIFT").action
+assert(open_select.name == "QuickSelectArgs")
+assert(open_select.args.skip_action_on_paste == true, "pasting a label must not also open the text")
+
+assert(config.window_content_alignment.horizontal == "Center")
+assert(config.window_content_alignment.vertical == "Center")
+
+local accent, on_color = "#7aa2f7", "#0f1012"
+assert(config.colors.launcher_label_bg.Color == accent)
+assert(config.colors.launcher_label_fg.Color == on_color)
+assert(config.colors.input_selector_label_bg.Color == accent)
+assert(config.colors.input_selector_label_fg.Color == on_color)
+
+local copy_last_output = find_key("y", "LEADER").action
+
+local function fake_pane(zone_types)
+  local pane = {}
+  function pane:get_semantic_zones(zone_type)
+    assert(zone_type == nil, "all zone types are needed")
+    local zones = {}
+    for i, semantic_type in ipairs(zone_types) do
+      zones[i] = { id = i, semantic_type = semantic_type }
+    end
+    return zones
+  end
+  function pane:get_text_from_semantic_zone(zone) return "zone " .. zone.id .. "\n" end
+  return pane
+end
+
+local function copied_text(zone_types)
+  local window = { copied = {} }
+  function window:copy_to_clipboard(text, target)
+    table.insert(self.copied, { text = text, target = target })
+  end
+  copy_last_output(window, fake_pane(zone_types))
+  assert(#window.copied <= 1)
+  local copy = window.copied[1]
+  if copy then
+    assert(copy.target == "Clipboard")
+    return copy.text
+  end
+  return nil
+end
+
+-- Copy only the output of the command just before the current prompt.
+assert(copied_text({ "Output", "Prompt" }) == "zone 1\n", "copy the output before the prompt")
+assert(copied_text({ "Output", "Prompt", "Input" }) == "zone 1\n", "text being typed does not matter")
+assert(copied_text({ "Output", "Prompt", "Input", "Prompt" }) == nil, "a command with no output copies nothing")
+assert(copied_text({}) == nil, "no zones copies nothing")

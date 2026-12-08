@@ -18,3 +18,8 @@ for test_file in tests/*_test.lua; do
   "$interpreter" "$test_file"
   echo "PASS $test_file"
 done
+
+for test_file in tests/*_test.zsh; do
+  zsh "$test_file"
+  echo "PASS $test_file"
+done

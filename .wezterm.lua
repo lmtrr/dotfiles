@@ -323,6 +323,10 @@ config.default_prog = { zsh_path, "-l" }
 config.color_scheme_dirs = { dotfiles_dir .. "/wezterm/colors" }
 config.color_scheme = selected_theme.wezterm
 config.colors = {
+  launcher_label_bg = { Color = tab_bar_palette.accent },
+  launcher_label_fg = { Color = tab_bar_palette.on_color },
+  input_selector_label_bg = { Color = tab_bar_palette.accent },
+  input_selector_label_fg = { Color = tab_bar_palette.on_color },
   tab_bar = {
     background = tab_bar_palette.bar_bg,
     active_tab = {
@@ -427,6 +431,8 @@ if is_macos then
   -- Two-display fullscreen handling is more reliable with the native macOS Space.
   config.native_macos_fullscreen_mode = true
 end
+-- With cell_width 0.85 and line_height 1.1, all the spare pixels otherwise go to the right and bottom edges.
+config.window_content_alignment = { horizontal = "Center", vertical = "Center" }
 
 -- Dim inactive panes
 config.inactive_pane_hsb = {
@@ -471,6 +477,37 @@ local function open_selection(window, pane)
   }
 end
 
+-- The zones come from the OSC 133 marks in wezterm/shell-integration.zsh.
+-- The zones end with the current prompt, then the text that is typed now.
+-- The output of the last command is the zone just before the current prompt.
+-- A command with no output has its Input zone there, so nothing is copied.
+local function last_output_zone(zones)
+  local i = #zones
+  if zones[i] and zones[i].semantic_type == "Input" then
+    i = i - 1
+  end
+  if not (zones[i] and zones[i].semantic_type == "Prompt") then
+    return nil
+  end
+  local zone = zones[i - 1]
+  if not (zone and zone.semantic_type == "Output") then
+    return nil
+  end
+  return zone
+end
+
+local function copy_last_output(window, pane)
+  local zone = last_output_zone(pane:get_semantic_zones())
+  if not zone then
+    return
+  end
+  local text = pane:get_text_from_semantic_zone(zone)
+  if trim(text) == "" then
+    return
+  end
+  window:copy_to_clipboard(text, "Clipboard")
+end
+
 -- Keys
 config.leader = { key = "a", mods = "CTRL", timeout_milliseconds = 1000 }
 config.keys = {
@@ -485,10 +522,15 @@ config.keys = {
     action = act.QuickSelectArgs {
       label = "open",
       patterns = open_patterns,
+      -- An uppercase label pastes the text. Do not also open it.
+      skip_action_on_paste = true,
       action = wezterm.action_callback(open_selection),
     },
   },
   { key = "/", mods = "LEADER", action = act.Search { CaseSmartString = "" } },
+  { key = "y", mods = "LEADER", action = wezterm.action_callback(copy_last_output) },
+  { key = "UpArrow",   mods = "SUPER|SHIFT", action = act.ScrollToPrompt(-1) },
+  { key = "DownArrow", mods = "SUPER|SHIFT", action = act.ScrollToPrompt(1) },
   { key = "[", mods = "SUPER",  action = send_if_nvim("[", "ALT") },
   { key = "]", mods = "SUPER",  action = send_if_nvim("]", "ALT") },
 
@@ -537,7 +579,10 @@ config.keys = {
   { key = "}", mods = "LEADER|SHIFT", action = act.MoveTabRelative(1) },
 
   -- Lastly, workspace
-  { key = "w", mods = "LEADER",       action = act.ShowLauncherArgs { flags = "FUZZY|WORKSPACES|LAUNCH_MENU_ITEMS" } },
+  { key = "w", mods = "LEADER",       action = act.ShowLauncherArgs {
+    flags = "FUZZY|WORKSPACES|LAUNCH_MENU_ITEMS",
+    fuzzy_help_text = "Workspace or launch item: ",
+  } },
   {
     key = "p",
     mods = "LEADER",
@@ -903,7 +948,7 @@ local key_hints = {
   leader = {
     { "s", "split↓" }, { "v", "split→" }, { "z", "zoom" }, { "t", "tab" }, { "p", "project" },
     { "w", "switch" }, { "f", "pick" }, { "F", "open" }, { "/", "search" }, { "r", "resize" },
-    { "m", "move tab" }, { "Space", "palette" },
+    { "m", "move tab" }, { "y", "copy output" }, { "Space", "palette" },
   },
   resize_pane = { { "h j k l", "resize pane" }, { "Esc", "done" } },
   move_tab = { { "h/j", "move left" }, { "k/l", "move right" }, { "Esc", "done" } },
